@@ -1,31 +1,721 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="kk">
 <head>
-  <meta charset="utf-8" />
-  <title>Жыпылықтайтын свет</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #0f172a;
-    }
-    .lamp {
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: #fef08a;
-      box-shadow: 0 0 60px #facc15;
-      animation: blink-light 1s infinite;
-    }
-    @keyframes blink-light {
-      0%, 49% { opacity: 1; }
-      50%, 100% { opacity: 0.08; }
-    }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Үй Макеті — Интерактивті Жарықтандыру</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #0f172a;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
+        }
+        .control-btn {
+            transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .control-btn:active {
+            transform: scale(0.96);
+        }
+        /* Smooth light indicator pulse */
+        @keyframes softPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.55; transform: scale(0.9); }
+        }
+        .blink-active {
+            animation: softPulse 0.8s infinite ease-in-out;
+        }
+        /* Custom scrollbar for small screens */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 4px;
+        }
+    </style>
 </head>
-<body>
-  <div class="lamp"></div>
+<body class="text-slate-100 antialiased">
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top-Left Title Badge -->
+    <div class="fixed top-4 left-4 z-10 pointer-events-none">
+        <div class="glass-panel rounded-2xl px-4 py-3 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-xl">
+                🏠
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">3D Үй Макеті</h1>
+                <p class="text-[11px] sm:text-xs text-slate-300">Ас үй • Қонақ бөлме • Жатын бөлме</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Compact Kazakh UI Control Panel -->
+    <div class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:top-4 sm:bottom-auto sm:w-80 z-20">
+        <div class="glass-panel rounded-2xl p-3.5 sm:p-4 max-h-[55vh] sm:max-h-[90vh] overflow-y-auto">
+            <!-- Panel Header -->
+            <div class="flex items-center justify-between mb-3 pb-2.5 border-b border-white/10">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                    <h2 class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-200">Жарықты басқару</h2>
+                </div>
+                <!-- Day / Night Toggle -->
+                <button id="btn-time" onclick="toggleDayNight()" class="control-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-xs font-medium text-amber-300">
+                    <span id="time-icon">🌙</span>
+                    <span id="time-label">Түн режимі</span>
+                </button>
+            </div>
+
+            <!-- Room Light Buttons -->
+            <div class="grid grid-cols-1 gap-2 mb-3">
+                <!-- Kitchen -->
+                <button id="btn-kitchen" onclick="toggleLight('kitchen')" class="control-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-left">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-lg">🍳</span>
+                        <div>
+                            <div class="text-xs sm:text-sm font-semibold text-white">Ас үй шамы</div>
+                            <div id="status-kitchen" class="text-[11px] text-amber-300">Қосулы</div>
+                        </div>
+                    </div>
+                    <span id="dot-kitchen" class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24]"></span>
+                </button>
+
+                <!-- Living Room (Room 1) -->
+                <button id="btn-living" onclick="toggleLight('living')" class="control-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-left">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-lg">🛋️</span>
+                        <div>
+                            <div class="text-xs sm:text-sm font-semibold text-white">1-ші бөлме шамы</div>
+                            <div id="status-living" class="text-[11px] text-amber-300">Қосулы (Қонақ бөлме)</div>
+                        </div>
+                    </div>
+                    <span id="dot-living" class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24]"></span>
+                </button>
+
+                <!-- Bedroom (Room 2) -->
+                <button id="btn-bedroom" onclick="toggleLight('bedroom')" class="control-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-left">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-lg">🛏️</span>
+                        <div>
+                            <div class="text-xs sm:text-sm font-semibold text-white">2-ші бөлме шамы</div>
+                            <div id="status-bedroom" class="text-[11px] text-amber-300">Қосулы (Жатын бөлме)</div>
+                        </div>
+                    </div>
+                    <span id="dot-bedroom" class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24]"></span>
+                </button>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                <button id="btn-all" onclick="toggleAllLights()" class="control-btn flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-xs font-semibold text-white">
+                    <span>💡</span>
+                    <span id="all-label">Барлығын өшіру</span>
+                </button>
+                <button id="btn-blink" onclick="toggleBlinkMode()" class="control-btn flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-400/40 text-xs font-semibold text-indigo-200">
+                    <span id="blink-icon">✨</span>
+                    <span id="blink-label">Жыпылықтау</span>
+                </button>
+            </div>
+
+            <!-- Controls Hint -->
+            <p class="mt-3 text-[10px] sm:text-[11px] text-center text-slate-400">
+                Айналдыру: тінтуірмен сүйреу • Жақындату: дөңгелек / қысу
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // --- Global Variables ---
+        let scene, camera, renderer, controls;
+        let ambientLight, dirLight, hemiLight;
+        let isNight = true;
+        let isBlinking = false;
+        let blinkTimer = 0;
+        let blinkStep = 0;
+
+        // Room light states & Three.js references
+        const rooms = {
+            kitchen: { on: true, pointLight: null, bulbMesh: null, glowMesh: null, baseIntensity: 2.2 },
+            living:  { on: true, pointLight: null, bulbMesh: null, glowMesh: null, baseIntensity: 2.3 },
+            bedroom: { on: true, pointLight: null, bulbMesh: null, glowMesh: null, baseIntensity: 2.0 }
+        };
+
+        // --- Initialization ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 1. Scene Setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b1220);
+            scene.fog = new THREE.FogExp2(0x0b1220, 0.018);
+
+            // 2. Camera Setup
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(14, 15, 18);
+
+            // 3. Renderer Setup
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // 4. OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.06; // Keep camera above ground
+            controls.minDistance = 8;
+            controls.maxDistance = 38;
+            controls.target.set(0, 1.2, 0);
+
+            // 5. Environment Lighting
+            setupEnvironmentLights();
+
+            // 6. Build the 3D House Model
+            buildHouseBase();
+            buildWalls();
+            buildKitchen();
+            buildLivingRoom();
+            buildBedroom();
+            buildRoomLabels();
+
+            // 7. Apply Initial Lighting & UI State
+            applyDayNightState();
+            updateUI();
+
+            // 8. Event Listeners
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function setupEnvironmentLights() {
+            hemiLight = new THREE.HemisphereLight(0x8fa8d6, 0x1e293b, 0.35);
+            scene.add(hemiLight);
+
+            ambientLight = new THREE.AmbientLight(0x475569, 0.25);
+            scene.add(ambientLight);
+
+            dirLight = new THREE.DirectionalLight(0xc7d2fe, 0.65);
+            dirLight.position.set(12, 22, 10);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 2;
+            dirLight.shadow.camera.far = 55;
+            const d = 14;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight);
+        }
+
+        // Helper for creating standard materials cleanly
+        function mat(color, roughness = 0.6, metalness = 0.05) {
+            return new THREE.MeshStandardMaterial({ color, roughness, metalness });
+        }
+
+        function addBox(w, h, d, material, x, y, z, parent = scene, cast = true, receive = true) {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+            mesh.position.set(x, y, z);
+            mesh.castShadow = cast;
+            mesh.receiveShadow = receive;
+            parent.add(mesh);
+            return mesh;
+        }
+
+        // --- House Base & Floors ---
+        function buildHouseBase() {
+            // Outer grass/ground plane
+            const ground = new THREE.Mesh(
+                new THREE.CircleGeometry(35, 64),
+                new THREE.MeshStandardMaterial({ color: 0x142030, roughness: 0.95 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = -0.35;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Concrete foundation slab (House footprint: 14 wide x 9 deep)
+            addBox(14.8, 0.4, 9.8, mat(0x334155, 0.85), 0, -0.2, 0, scene, true, true);
+
+            // Kitchen Floor (Left: x from -7 to -1.5, z from -4.5 to 4.5) - Light Ceramic Tile
+            addBox(5.5, 0.08, 9, mat(0xe2e8f0, 0.35, 0.05), -4.25, 0.04, 0, scene, false, true);
+            // Tile accent border lines
+            for (let x = -6; x <= -2; x += 1.5) {
+                addBox(0.03, 0.09, 9, mat(0xcbd5e1, 0.4), x, 0.04, 0, scene, false, true);
+            }
+
+            // Living Room Floor (Top-Right / Center-Right: x from -1.5 to 7, z from -4.5 to 0.5) - Warm Oak
+            addBox(8.5, 0.08, 5.0, mat(0xb88655, 0.6), 2.75, 0.04, -2.0, scene, false, true);
+
+            // Bedroom Floor (Bottom-Right: x from -1.5 to 7, z from 0.5 to 4.5) - Soft Walnut
+            addBox(8.5, 0.08, 4.0, mat(0x9c6e44, 0.68), 2.75, 0.04, 2.5, scene, false, true);
+        }
+
+        // --- Cutaway Walls ---
+        function buildWalls() {
+            const wallMat = mat(0xf1f5f9, 0.8);
+            const extWallMat = mat(0xcbd5e1, 0.85);
+            const trimMat = mat(0x475569, 0.5);
+            const h = 3.2; // Wall height
+
+            // Back exterior wall (z = -4.5)
+            addBox(14.3, h, 0.3, extWallMat, 0, h / 2, -4.5);
+            // Left exterior wall (x = -7.0)
+            addBox(0.3, h, 9.3, extWallMat, -7.0, h / 2, 0);
+            // Right exterior wall (x = 7.0) - lower cutaway for visibility
+            addBox(0.3, 1.5, 9.3, extWallMat, 7.0, 0.75, 0);
+            // Front exterior wall (z = 4.5) - low cutaway curb
+            addBox(14.3, 0.45, 0.3, extWallMat, 0, 0.225, 4.5);
+
+            // Partition wall between Kitchen & Living/Bedroom (x = -1.5) with doorway gap
+            addBox(0.24, h, 3.8, wallMat, -1.5, h / 2, -2.6);
+            addBox(0.24, h, 2.6, wallMat, -1.5, h / 2, 3.2);
+            // Header above doorway
+            addBox(0.24, 0.9, 2.6, wallMat, -1.5, h - 0.45, 0.6);
+
+            // Partition wall between Living Room & Bedroom (z = 0.5) with doorway gap
+            addBox(2.2, h, 0.24, wallMat, -0.4, h / 2, 0.5);
+            addBox(4.3, h, 0.24, wallMat, 4.85, h / 2, 0.5);
+            addBox(2.0, 0.9, 0.24, wallMat, 1.7, h - 0.45, 0.5);
+
+            // Wall top dark trim (architectural maquette style)
+            addBox(14.35, 0.1, 0.34, trimMat, 0, h + 0.05, -4.5);
+            addBox(0.34, 0.1, 9.35, trimMat, -7.0, h + 0.05, 0);
+
+            // Window on Back Wall (Kitchen)
+            addBox(2.6, 1.3, 0.36, mat(0x38bdf8, 0.1, 0.5), -4.2, 1.9, -4.5, scene, false, false);
+            addBox(2.8, 0.12, 0.44, mat(0x1e293b, 0.5), -4.2, 1.25, -4.5);
+
+            // Window on Back Wall (Living Room)
+            addBox(3.4, 1.6, 0.36, mat(0x38bdf8, 0.1, 0.5), 2.5, 1.85, -4.5, scene, false, false);
+            addBox(3.6, 0.12, 0.44, mat(0x1e293b, 0.5), 2.5, 1.05, -4.5);
+        }
+
+        // --- Room Ceiling Light Fixture Helper ---
+        function createRoomLight(roomKey, x, y, z, color = 0xffdd99) {
+            const group = new THREE.Group();
+            group.position.set(x, y, z);
+
+            // Cord / Rod
+            const cord = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8),
+                mat(0x1e293b, 0.5)
+            );
+            cord.position.y = 0.28;
+            group.add(cord);
+
+            // Lamp shade (modern dome)
+            const shade = new THREE.Mesh(
+                new THREE.ConeGeometry(0.55, 0.38, 24, 1, true),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, side: THREE.DoubleSide })
+            );
+            shade.position.y = 0.05;
+            group.add(shade);
+
+            // Glowing Bulb
+            const bulbMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                emissive: color,
+                emissiveIntensity: 2.0,
+                roughness: 0.1
+            });
+            const bulbMesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), bulbMat);
+            bulbMesh.position.y = -0.05;
+            group.add(bulbMesh);
+
+            // Soft Outer Halo (visual glow)
+            const glowMat = new THREE.MeshBasicMaterial({
+                color: color,
+                transparent: true,
+                opacity: 0.22,
+                depthWrite: false
+            });
+            const glowMesh = new THREE.Mesh(new THREE.SphereGeometry(0.52, 16, 16), glowMat);
+            glowMesh.position.y = -0.05;
+            group.add(glowMesh);
+
+            // Real Three.js PointLight illuminating furniture & walls
+            const pointLight = new THREE.PointLight(color, rooms[roomKey].baseIntensity, 11.5, 1.5);
+            pointLight.position.set(0, -0.15, 0);
+            pointLight.castShadow = true;
+            pointLight.shadow.bias = -0.002;
+            group.add(pointLight);
+
+            scene.add(group);
+
+            rooms[roomKey].pointLight = pointLight;
+            rooms[roomKey].bulbMesh = bulbMesh;
+            rooms[roomKey].glowMesh = glowMesh;
+        }
+
+        // --- 1. Kitchen (Ас үй) ---
+        function buildKitchen() {
+            const cabMat = mat(0xf8fafc, 0.4);
+            const topMat = mat(0x334155, 0.25, 0.2);
+            const metalMat = mat(0x94a3b8, 0.3, 0.7);
+            const woodMat = mat(0xd4a373, 0.65);
+
+            // L-shaped lower cabinets
+            addBox(4.8, 0.9, 0.85, cabMat, -4.3, 0.45, -3.9);
+            addBox(4.9, 0.08, 0.92, topMat, -4.3, 0.94, -3.9);
+
+            // Upper wall cabinets
+            addBox(2.2, 0.8, 0.5, cabMat, -5.6, 2.35, -4.08);
+
+            // Stove / Oven
+            addBox(1.0, 0.92, 0.88, metalMat, -3.6, 0.46, -3.9);
+            addBox(0.8, 0.45, 0.05, mat(0x0f172a, 0.2), -3.6, 0.4, -3.45);
+            // Burners
+            [[-3.85, -4.1], [-3.35, -4.1], [-3.85, -3.7], [-3.35, -3.7]].forEach(([bx, bz]) => {
+                const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 16), mat(0x111827));
+                burner.position.set(bx, 0.96, bz);
+                scene.add(burner);
+            });
+
+            // Refrigerator
+            addBox(1.15, 2.25, 1.05, metalMat, -6.2, 1.125, -2.5);
+            addBox(0.06, 0.65, 0.06, mat(0x334155), -5.62, 1.45, -2.25); // handle
+
+            // Dining Table
+            addBox(2.4, 0.12, 1.4, woodMat, -4.2, 0.88, 1.8);
+            [[-5.2, 1.25], [-3.2, 1.25], [-5.2, 2.35], [-3.2, 2.35]].forEach(([lx, lz]) => {
+                addBox(0.12, 0.85, 0.12, mat(0x1e293b), lx, 0.425, lz);
+            });
+
+            // 4 Dining Chairs
+            const chairCoords = [[-4.8, 0.65], [-3.6, 0.65], [-4.8, 2.95], [-3.6, 2.95]];
+            chairCoords.forEach(([cx, cz]) => {
+                addBox(0.55, 0.08, 0.55, mat(0x475569), cx, 0.52, cz);
+                addBox(0.08, 0.5, 0.08, mat(0x1e293b), cx - 0.2, 0.25, cz - 0.2);
+                addBox(0.08, 0.5, 0.08, mat(0x1e293b), cx + 0.2, 0.25, cz - 0.2);
+                addBox(0.08, 0.5, 0.08, mat(0x1e293b), cx - 0.2, 0.25, cz + 0.2);
+                addBox(0.08, 0.5, 0.08, mat(0x1e293b), cx + 0.2, 0.25, cz + 0.2);
+                const backZ = cz < 1.8 ? cz - 0.24 : cz + 0.24;
+                addBox(0.55, 0.52, 0.07, mat(0x475569), cx, 0.82, backZ);
+            });
+
+            // Kitchen Ceiling Pendant Light
+            createRoomLight('kitchen', -4.2, 2.85, -0.3, 0xffe4a1);
+        }
+
+        // --- 2. Living Room / Room 1 (1-ші бөлме / Қонақ бөлме) ---
+        function buildLivingRoom() {
+            // Cozy Rug
+            addBox(4.8, 0.04, 3.2, mat(0x475569, 0.95), 2.5, 0.09, -1.9, scene, false, true);
+
+            // Sofa (Modern L-shaped / Cozy sofa)
+            const sofaMat = mat(0x3b82f6, 0.85);
+            addBox(3.4, 0.48, 1.15, sofaMat, 2.4, 0.32, -3.55); // seat
+            addBox(3.4, 0.95, 0.28, sofaMat, 2.4, 0.65, -4.0);  // backrest
+            addBox(0.28, 0.65, 1.15, sofaMat, 0.8, 0.45, -3.55); // left arm
+            addBox(0.28, 0.65, 1.15, sofaMat, 4.0, 0.45, -3.55); // right arm
+            // Pillows
+            addBox(0.55, 0.42, 0.18, mat(0xfbbf24, 0.9), 1.35, 0.72, -3.72);
+            addBox(0.55, 0.42, 0.18, mat(0xf8fafc, 0.9), 3.45, 0.72, -3.72);
+
+            // Coffee Table
+            addBox(1.8, 0.1, 1.0, mat(0xd4a373, 0.5), 2.4, 0.5, -2.0);
+            addBox(1.5, 0.42, 0.75, mat(0x1e293b, 0.6), 2.4, 0.25, -2.0);
+
+            // TV Stand & TV
+            addBox(2.8, 0.55, 0.6, mat(0x1e293b, 0.5), 2.4, 0.35, -0.15);
+            addBox(2.3, 1.15, 0.08, mat(0x020617, 0.2, 0.5), 2.4, 1.32, -0.15);
+            // Glowing TV screen tint
+            addBox(2.15, 1.0, 0.09, new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.35 }), 2.4, 1.32, -0.15, scene, false, false);
+
+            // Potted Plant
+            const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.55, 16), mat(0xc2410c, 0.8));
+            pot.position.set(5.8, 0.35, -3.4);
+            pot.castShadow = true;
+            scene.add(pot);
+            const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.58, 1), mat(0x16a34a, 0.8));
+            foliage.position.set(5.8, 1.05, -3.4);
+            foliage.castShadow = true;
+            scene.add(foliage);
+
+            // Living Room Ceiling Light
+            createRoomLight('living', 2.4, 2.85, -2.0, 0xffd27d);
+        }
+
+        // --- 3. Bedroom / Room 2 (2-ші бөлме / Жатын бөлме) ---
+        function buildBedroom() {
+            const bedFrameMat = mat(0x78350f, 0.7);
+            const sheetMat = mat(0xe2e8f0, 0.85);
+            const blanketMat = mat(0x6366f1, 0.85);
+
+            // Bed Frame
+            addBox(2.6, 0.35, 2.2, bedFrameMat, 4.9, 0.26, 2.5);
+            // Headboard
+            addBox(0.22, 1.35, 2.35, bedFrameMat, 6.2, 0.72, 2.5);
+            // Mattress
+            addBox(2.4, 0.25, 2.05, sheetMat, 4.88, 0.56, 2.5);
+            // Blanket
+            addBox(1.55, 0.29, 2.1, blanketMat, 4.45, 0.58, 2.5);
+            // Pillows
+            addBox(0.48, 0.16, 0.72, mat(0xffffff, 0.9), 5.72, 0.74, 2.05);
+            addBox(0.48, 0.16, 0.72, mat(0xffffff, 0.9), 5.72, 0.74, 2.95);
+
+            // Nightstand
+            addBox(0.65, 0.55, 0.65, mat(0x92400e, 0.65), 5.8, 0.35, 1.05);
+            // Tiny Bedside Lamp Base
+            const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.28, 12), mat(0xfbbf24, 0.3, 0.6));
+            lampBase.position.set(5.8, 0.75, 1.05);
+            scene.add(lampBase);
+
+            // Wardrobe
+            addBox(1.9, 2.3, 0.8, mat(0x475569, 0.55), 0.1, 1.2, 1.15);
+            // Wardrobe door line & handles
+            addBox(0.03, 2.15, 0.04, mat(0x1e293b), 0.1, 1.2, 1.56);
+            addBox(0.04, 0.35, 0.05, mat(0xf8fafc), -0.05, 1.2, 1.58);
+            addBox(0.04, 0.35, 0.05, mat(0xf8fafc), 0.25, 1.2, 1.58);
+
+            // Small Bedroom Rug
+            addBox(2.8, 0.04, 1.6, mat(0x334155, 0.95), 3.3, 0.09, 2.5, scene, false, true);
+
+            // Bedroom Ceiling Light
+            createRoomLight('bedroom', 3.4, 2.85, 2.5, 0xffc87c);
+        }
+
+        // --- Floating 3D Text Labels (Kazakh) ---
+        function createLabelSprite(text) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512;
+            canvas.height = 128;
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.beginPath();
+            ctx.roundRect(16, 16, 480, 96, 28);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            ctx.font = 'bold 42px Inter, sans-serif';
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 256, 66);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(3.2, 0.8, 1);
+            return sprite;
+        }
+
+        function buildRoomLabels() {
+            const l1 = createLabelSprite('Ас үй');
+            l1.position.set(-4.2, 3.8, -0.3);
+            scene.add(l1);
+
+            const l2 = createLabelSprite('1-ші бөлме');
+            l2.position.set(2.4, 3.8, -2.0);
+            scene.add(l2);
+
+            const l3 = createLabelSprite('2-ші бөлме');
+            l3.position.set(3.4, 3.8, 2.5);
+            scene.add(l3);
+        }
+
+        // --- Interactive Controls ---
+        function updateRoomVisuals(key) {
+            const r = rooms[key];
+            if (!r.pointLight) return;
+            r.pointLight.intensity = r.on ? r.baseIntensity : 0;
+            r.bulbMesh.material.emissiveIntensity = r.on ? 2.2 : 0;
+            r.bulbMesh.material.color.setHex(r.on ? 0xffffff : 0x475569);
+            r.glowMesh.visible = r.on;
+        }
+
+        function toggleLight(key) {
+            // If user manually toggles a room while blinking, turn off blink mode
+            if (isBlinking) {
+                isBlinking = false;
+                updateBlinkButtonUI();
+            }
+            rooms[key].on = !rooms[key].on;
+            updateRoomVisuals(key);
+            updateUI();
+        }
+
+        function toggleAllLights() {
+            if (isBlinking) {
+                isBlinking = false;
+                updateBlinkButtonUI();
+            }
+            const anyOn = rooms.kitchen.on || rooms.living.on || rooms.bedroom.on;
+            const targetState = !anyOn;
+            Object.keys(rooms).forEach(key => {
+                rooms[key].on = targetState;
+                updateRoomVisuals(key);
+            });
+            updateUI();
+        }
+
+        function toggleBlinkMode() {
+            isBlinking = !isBlinking;
+            blinkTimer = 0;
+            blinkStep = 0;
+            updateBlinkButtonUI();
+        }
+
+        function updateBlinkButtonUI() {
+            const btn = document.getElementById('btn-blink');
+            const label = document.getElementById('blink-label');
+            const icon = document.getElementById('blink-icon');
+            if (isBlinking) {
+                btn.className = 'control-btn flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-fuchsia-600/80 hover:bg-fuchsia-500 border border-fuchsia-300/60 text-xs font-semibold text-white shadow-[0_0_15px_rgba(192,38,211,0.5)]';
+                label.textContent = 'Тоқтату';
+                icon.classList.add('blink-active');
+            } else {
+                btn.className = 'control-btn flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-400/40 text-xs font-semibold text-indigo-200';
+                label.textContent = 'Жыпылықтау';
+                icon.classList.remove('blink-active');
+            }
+        }
+
+        function toggleDayNight() {
+            isNight = !isNight;
+            applyDayNightState();
+        }
+
+        function applyDayNightState() {
+            const icon = document.getElementById('time-icon');
+            const label = document.getElementById('time-label');
+            if (isNight) {
+                scene.background.setHex(0x0b1220);
+                scene.fog.color.setHex(0x0b1220);
+                hemiLight.intensity = 0.25;
+                ambientLight.intensity = 0.2;
+                dirLight.intensity = 0.45;
+                dirLight.color.setHex(0x93c5fd);
+                icon.textContent = '🌙';
+                label.textContent = 'Түн режимі';
+            } else {
+                scene.background.setHex(0xcbe3ff);
+                scene.fog.color.setHex(0xcbe3ff);
+                hemiLight.intensity = 0.85;
+                ambientLight.intensity = 0.55;
+                dirLight.intensity = 1.15;
+                dirLight.color.setHex(0xfffbeb);
+                icon.textContent = '☀️';
+                label.textContent = 'Күн режимі';
+            }
+        }
+
+        function updateUI() {
+            const labels = {
+                kitchen: { on: 'Қосулы', off: 'Өшірулі' },
+                living:  { on: 'Қосулы (Қонақ бөлме)', off: 'Өшірулі (Қонақ бөлме)' },
+                bedroom: { on: 'Қосулы (Жатын бөлме)', off: 'Өшірулі (Жатын бөлме)' }
+            };
+
+            Object.keys(rooms).forEach(key => {
+                const btn = document.getElementById(`btn-${key}`);
+                const status = document.getElementById(`status-${key}`);
+                const dot = document.getElementById(`dot-${key}`);
+                if (rooms[key].on) {
+                    btn.className = 'control-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-left';
+                    status.textContent = labels[key].on;
+                    status.className = 'text-[11px] text-amber-300';
+                    dot.className = 'w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24]';
+                } else {
+                    btn.className = 'control-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-800/60 border border-white/10 text-left';
+                    status.textContent = labels[key].off;
+                    status.className = 'text-[11px] text-slate-400';
+                    dot.className = 'w-3 h-3 rounded-full bg-slate-600';
+                }
+            });
+
+            const anyOn = rooms.kitchen.on || rooms.living.on || rooms.bedroom.on;
+            document.getElementById('all-label').textContent = anyOn ? 'Барлығын өшіру' : 'Барлығын қосу';
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Animation Loop ---
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            // Automatic Blinking / Alternating Mode
+            if (isBlinking) {
+                blinkTimer += delta;
+                if (blinkTimer >= 0.45) {
+                    blinkTimer = 0;
+                    blinkStep = (blinkStep + 1) % 6;
+
+                    if (blinkStep === 0) {
+                        rooms.kitchen.on = true; rooms.living.on = false; rooms.bedroom.on = false;
+                    } else if (blinkStep === 1) {
+                        rooms.kitchen.on = false; rooms.living.on = true; rooms.bedroom.on = false;
+                    } else if (blinkStep === 2) {
+                        rooms.kitchen.on = false; rooms.living.on = false; rooms.bedroom.on = true;
+                    } else if (blinkStep === 3) {
+                        rooms.kitchen.on = true; rooms.living.on = true; rooms.bedroom.on = true;
+                    } else if (blinkStep === 4) {
+                        rooms.kitchen.on = false; rooms.living.on = false; rooms.bedroom.on = false;
+                    } else {
+                        rooms.kitchen.on = true; rooms.living.on = false; rooms.bedroom.on = true;
+                    }
+
+                    Object.keys(rooms).forEach(updateRoomVisuals);
+                    updateUI();
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+            animate();
+        };
+    </script>
 </body>
 </html>
